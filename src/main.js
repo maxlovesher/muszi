@@ -2,7 +2,7 @@ import { Deck } from './deck.js';
 import { Crate3D } from './crate.js';
 import { readTags } from './tags.js';
 import { library } from './library.js';
-import { analyzeCover, hashColor, hexToHsl, hsl } from './color.js';
+import { analyzeCover, hashColor, tones } from './color.js';
 import { VinylFX } from './fx.js';
 import { Spotify } from './spotify.js';
 
@@ -48,9 +48,9 @@ const settings = {
   lastTime: 0,
   ...readJSON(SETTINGS_KEY, {}),
 };
-if (!['cover', 'clear', 'color', 'black'].includes(settings.vinyl)) settings.vinyl = 'cover';
+if (!['cover', 'clear', 'swirl', 'splatter', 'color', 'black'].includes(settings.vinyl)) settings.vinyl = 'cover';
 if (!['off', 'all', 'one'].includes(settings.repeat)) settings.repeat = 'off';
-if (!['auto', 'h', 'v'].includes(settings.label)) settings.label = 'auto';
+if (!['auto', 'h', 'v', 'art'].includes(settings.label)) settings.label = 'auto';
 if (settings.source !== 'spotify') settings.source = 'local';
 
 let playlists = readJSON(PLAYLISTS_KEY, []);
@@ -168,6 +168,10 @@ async function play() {
     if (!spPlaying) spToggle();
     return;
   }
+  if (swapping) {
+    setWant(true);
+    return;
+  }
   if (!tracks.length) {
     pickFiles();
     return;
@@ -223,10 +227,14 @@ async function pause() {
     if (spPlaying) spToggle();
     return;
   }
+  if (swapping) {
+    setWant(false);
+    return;
+  }
   const my = ++seq;
   setWant(false);
   if (!(await brake(my))) return;
-  if (deck.armOnRecord()) deck.lift();
+  if (deck.armOnRecord()) deck.raise();
 }
 
 async function stop() {
@@ -252,6 +260,8 @@ function halt() {
 
 function toggle() {
   if (spMode()) spToggle();
+  // Mid-swap there's nothing to cue yet; loadIndex picks this up when it lands.
+  else if (swapping) setWant(!wantPlay);
   else if (wantPlay) pause();
   else play();
 }
@@ -337,6 +347,10 @@ function onDrop(p) {
     return;
   }
   const t = current();
+  if (swapping) {
+    deck.toRest();
+    return;
+  }
   if (p === null || !t) {
     stop();
     return;
@@ -346,24 +360,27 @@ function onDrop(p) {
   play();
 }
 
+// Once a swap has begun it always finishes, so the deck can't be left empty;
+// only a newer record (or a change of source) takes it over.
+let swapping = false;
+
 async function loadIndex(i, { autoplay = false, instant = false, at = 0 } = {}) {
   const t = byId.get(queue[i]);
   if (!t) return;
-  const my = ++seq;
+  ++seq;
+  const mine = ++swapToken;
   audio.pause();
   audio.playbackRate = 1;
   fx.setNeedle(false);
-  if (!autoplay) {
-    setWant(false);
-    deck.setSpinning(false);
-  }
+  setWant(autoplay);
+  if (!autoplay) deck.setSpinning(false);
 
   if (!instant) {
-    if (!deck.atRest()) {
-      if (!(await deck.toRest()) || my !== seq) return;
-    }
+    swapping = true;
+    if (!deck.atRest()) await deck.toRest();
+    if (mine !== swapToken) return;
     await deck.swapOut();
-    if (my !== seq) return;
+    if (mine !== swapToken) return;
   }
 
   qi = i;
@@ -379,9 +396,10 @@ async function loadIndex(i, { autoplay = false, instant = false, at = 0 } = {}) 
 
   if (!instant) {
     await deck.swapIn();
-    if (my !== seq) return;
+    if (mine !== swapToken) return;
   }
-  if (autoplay) play();
+  swapping = false;
+  if (wantPlay) play();
 }
 
 audio.addEventListener('loadedmetadata', () => {
@@ -512,7 +530,7 @@ async function withColors(t) {
   if (!t) return null;
   const pal = await Promise.race([paletteFor(t.thumb), wait(1500).then(() => null)]);
   const fallback = hashColor(`${t.album}${t.artist}`);
-  return { ...t, label: pal?.label || fallback, vibrant: pal?.vibrant || pal?.label || fallback };
+  return { ...t, label: pal?.label || fallback, vibrant: pal?.vibrant || pal?.label || fallback, second: pal?.second };
 }
 
 let lastSpError = 0;
@@ -529,7 +547,7 @@ function spError(err) {
     else if (/regist|allow|user management/i.test(raw))
       msg = sp.usingCustomApp
         ? 'Spotify refused this account. Add it under User Management in your Spotify app.'
-        : 'This Spotify account isn’t on Muszi’s guest list yet. Ask the owner to add it.';
+        : 'This Spotify account isn’t on weXY’s guest list yet. Ask the owner to add it.';
     else msg = `Spotify refused that: ${err.message || 'no reason given'}`;
   }
   else if (s === 404) msg = 'No active Spotify device. Open Spotify on a device, or choose “Play here” in settings.';
@@ -596,7 +614,7 @@ async function spSetPlaying(on) {
   if (!on) {
     fx.setNeedle(false);
     deck.setSpinning(false);
-    if (deck.armOnRecord()) deck.lift();
+    if (deck.armOnRecord()) deck.raise();
     return;
   }
   deck.setSpinning(true);
@@ -857,7 +875,7 @@ async function renderQueueSpotify() {
   const t = spNow;
   const grid = $('#qGrid');
   if (!t) {
-    setArt($('#qNowArt'), { title: 'Muszi' });
+    setArt($('#qNowArt'), { title: 'weXY' });
     $('#qFrom').textContent = 'Nothing playing on Spotify';
     grid.replaceChildren();
     $('#qNext').hidden = true;
@@ -906,6 +924,7 @@ async function setSource(src) {
   ++seq;
   ++swapToken;
   spSwapping = false;
+  swapping = false;
   if (settings.source === 'local') {
     audio.pause();
     audio.playbackRate = 1;
@@ -953,7 +972,7 @@ function paintSpotify() {
   hint.hidden = !onLocalhost;
   if (onLocalhost) {
     const alt = `${location.protocol}//127.0.0.1${location.port ? `:${location.port}` : ''}${location.pathname}`;
-    hint.replaceChildren('Spotify won’t accept “localhost” addresses. Open Muszi at ', Object.assign(el('a', '', alt), { href: alt }), ' to connect.');
+    hint.replaceChildren('Spotify won’t accept “localhost” addresses. Open weXY at ', Object.assign(el('a', '', alt), { href: alt }), ' to connect.');
   }
   document.querySelector('[data-setting="source"] [data-value="spotify"]').disabled = !sp.connected;
 }
@@ -964,7 +983,8 @@ const albumKey = (t) => `${(t.album || t.title).toLowerCase()}|${(t.artist || ''
 const byTrackNo = (a, b) => (a.trackNo || 999) - (b.trackNo || 999) || a.order - b.order;
 
 function decorate(item, list) {
-  const covers = [...new Set(list.map((t) => t.coverUrl).filter(Boolean))];
+  // One per album: every song carries its own copy of the cover.
+  const covers = [...new Map(list.filter((t) => t.coverUrl).map((t) => [albumKey(t), t.coverUrl])).values()];
   const first = list.find((t) => t.coverUrl) || list[0];
   return {
     ...item,
@@ -992,8 +1012,8 @@ function playlistItems() {
   const recent = [...tracks].sort((a, b) => b.order - a.order).slice(0, 50);
   const items = [];
   if (tracks.length) {
-    items.push(decorate({ kind: 'playlist', key: 'p:all', title: 'All Songs', sub: 'Muszi' }, tracks));
-    items.push(decorate({ kind: 'playlist', key: 'p:recent', title: 'Recently Added', sub: 'Muszi' }, recent));
+    items.push(decorate({ kind: 'playlist', key: 'p:all', title: 'All Songs', sub: 'weXY' }, tracks));
+    items.push(decorate({ kind: 'playlist', key: 'p:recent', title: 'Recently Added', sub: 'weXY' }, recent));
   }
   for (const p of playlists) items.push(decorate({ kind: 'playlist', key: `p:${p.id}`, id: p.id, title: p.name, sub: 'You' }, pick(p.ids)));
   return items;
@@ -1059,6 +1079,7 @@ async function importItems(items) {
       duration,
       label: palette?.label || fallback,
       vibrant: palette?.vibrant || fallback,
+      second: palette?.second,
       order: base + k,
     };
     try {
@@ -1076,7 +1097,7 @@ async function importItems(items) {
   toast(
     persisted
       ? `Added ${items.length} song${items.length === 1 ? '' : 's'} to the crate.`
-      : "Added for this session. Your browser wouldn't let Muszi save them.",
+      : "Added for this session. Your browser wouldn't let weXY save them.",
   );
 
   if (settings.source !== 'local') {
@@ -1157,11 +1178,13 @@ async function removeTrack(id) {
 }
 
 async function clearDeck() {
-  const my = ++seq;
+  ++seq;
+  const mine = ++swapToken;
+  swapping = false;
   if (!deck.atRest()) await deck.toRest();
-  if (my !== seq) return;
+  if (mine !== swapToken) return;
   await deck.swapOut();
-  if (my !== seq) return;
+  if (mine !== swapToken) return;
   deck.setTrack(null);
   applyTheme(null);
   paintNowPlaying();
@@ -1247,7 +1270,7 @@ function paintNowPlaying() {
   $('#pillArtist').textContent = t ? t.artist || 'Unknown artist' : idle;
   const mini = $('#miniRec .mini-label');
   mini.style.setProperty('--mini', t?.coverUrl ? `url("${t.coverUrl}")` : t?.label || '#cfcfcf');
-  document.title = t ? `${t.title} · Muszi` : 'Muszi';
+  document.title = t ? `${t.title} · weXY` : 'weXY';
   document.body.classList.toggle('is-empty', !spMode() && !tracks.length);
   lastProgressKey = '';
   paintProgress();
@@ -1330,7 +1353,7 @@ function renderQueue() {
   const grid = $('#qGrid');
   const nextBox = $('#qNext');
   if (!t) {
-    setArt($('#qNowArt'), { title: 'Muszi' });
+    setArt($('#qNowArt'), { title: 'weXY' });
     $('#qFrom').textContent = 'Nothing queued';
     grid.replaceChildren();
     nextBox.hidden = true;
@@ -1401,10 +1424,38 @@ async function renderLibrary({ keepPosition = true } = {}) {
   if (spMode()) colorizeCrate(items, my);
 }
 
-function openDetail(item) {
+function openDetail(item, from) {
   detailItem = item;
+  const cover = $('#dCover');
+  cover.classList.remove('is-out');
+  cover.style.setProperty('--rec', tones(byId.get(item.ids?.[0]) || { label: item.color }).body);
   renderDetail();
   setView('detail');
+  liftFrom(cover, from).then(() => detailItem === item && cover.classList.add('is-out'));
+}
+
+// Lifts a sleeve out of the crate and turns it to face you.
+async function liftFrom(cover, from) {
+  if (!from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const w = cover.offsetWidth;
+  let x = w / 2;
+  let y = cover.offsetHeight / 2;
+  for (let n = cover; n; n = n.offsetParent) {
+    x += n.offsetLeft;
+    y += n.offsetTop;
+  }
+  const turn = from.vertical ? `rotateX(${-from.angle}deg)` : `rotateY(${from.angle}deg)`;
+  const start = `translate(${(from.x - x).toFixed(1)}px, ${(from.y - y).toFixed(1)}px) scale(${(from.size / w).toFixed(3)})`;
+  await cover
+    .animate(
+      [
+        { transform: `perspective(1400px) ${start} ${turn}` },
+        { transform: `perspective(1400px) translate(${((from.x - x) * 0.45).toFixed(1)}px, ${((from.y - y) * 0.45 - 30).toFixed(1)}px) scale(${(1 + (from.size / w - 1) * 0.45 + 0.05).toFixed(3)}) ${from.vertical ? `rotateX(${-from.angle * 0.28}deg)` : `rotateY(${from.angle * 0.28}deg)`}`, offset: 0.55 },
+        { transform: 'perspective(1400px) translate(0, 0) scale(1) rotateY(0deg)' },
+      ],
+      { duration: 720, easing: 'cubic-bezier(.3,.1,.2,1)' },
+    )
+    .finished.catch(() => {});
 }
 
 function renderDetail() {
@@ -1480,22 +1531,32 @@ function setView(v) {
 
 let bgFlip = 0;
 function applyTheme(t) {
-  const label = t?.label || '#8d8a86';
-  const vib = t?.vibrant || label;
-  const [h, s, l] = hexToHsl(label);
-  const base = hsl(h, Math.min(s, 0.45), clamp(l * 0.8, 0.26, 0.5));
-  document.body.style.backgroundColor = base;
-  const [vh, vs, vl] = hexToHsl(vib);
-  document.documentElement.style.setProperty('--accent', hsl(vh, Math.min(vs, 0.8), clamp(vl, 0.55, 0.72)));
+  const tone = tones(t);
+  const room = t ? tone.room : '#7d7a77';
+  document.body.style.backgroundColor = room;
+  document.documentElement.style.setProperty('--accent', t ? tone.body : '#b9b4ae');
 
   const layers = document.querySelectorAll('.bg-art');
   bgFlip ^= 1;
   const next = layers[bgFlip];
-  next.style.backgroundImage = t?.coverUrl ? `url("${t.coverUrl}")` : `radial-gradient(circle at 40% 40%, ${hsl(h, s, 0.62)}, ${base})`;
+  next.style.setProperty('--art', t?.coverUrl ? `url("${t.coverUrl}")` : 'none');
+  next.style.setProperty('--glow', t ? tone.glow : '#a5a19c');
+  next.style.setProperty('--second', t ? tone.second : '#6a6764');
   next.classList.add('is-on');
   layers[bgFlip ^ 1].classList.remove('is-on');
-  document.querySelector('meta[name="theme-color"]').content = base;
+  document.querySelector('meta[name="theme-color"]').content = room;
 }
+
+// The controls you don't need while listening drift away until you move.
+let idleTimer;
+function wake() {
+  document.body.classList.remove('is-idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (wantPlay && view === 'player' && !document.querySelector(':popover-open') && !document.querySelector('.corner:focus-visible')) document.body.classList.add('is-idle');
+  }, 3500);
+}
+for (const type of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(type, wake, { passive: true });
 
 /* ------------------------------------------------------------ media session */
 
@@ -1735,7 +1796,7 @@ $('#spConnect').addEventListener('click', async () => {
   }
   sp.setClientId($('#spClientId').value);
   if (location.hostname === 'localhost') {
-    toast('Open Muszi at 127.0.0.1 first. Spotify doesn’t accept “localhost”.', 5000);
+    toast('Open weXY at 127.0.0.1 first. Spotify doesn’t accept “localhost”.', 5000);
     return;
   }
   sp.login();
@@ -1848,6 +1909,15 @@ document.addEventListener('keydown', (e) => {
 
 /* ------------------------------------------------------------ boot */
 
+// Offer the desktop app on the website (never inside the app itself): up front
+// on Windows, and in the menu on other computers.
+const inApp = location.port === '17863';
+const onWindows = /Windows/.test(navigator.userAgent);
+if (!inApp && (onWindows || !matchMedia('(pointer: coarse)').matches)) {
+  $('.menu .get-app').hidden = false;
+  $('.corner.get-app').hidden = !onWindows;
+}
+
 paintSettings();
 applyTheme(null);
 paintNowPlaying();
@@ -1885,10 +1955,10 @@ paintNowPlaying();
   paintNowPlaying();
   if (!spMode() && queue.length) loadIndex(Math.max(0, i), { instant: true, at: i >= 0 ? settings.lastTime || 0 : 0 });
 
-  // Songs saved by an older version only have a single colour; work out the
-  // label/vibrant pair from their covers now.
+  // Songs saved by an older version have fewer colours; work out the full set
+  // from their covers now.
   for (const t of tracks) {
-    if (!t.cover || (t.label && t.vibrant && t.label !== t.color)) continue;
+    if (!t.cover || t.second) continue;
     const palette = await analyzeCover(t.cover).catch(() => null);
     if (!palette) continue;
     Object.assign(t, palette);

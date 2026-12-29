@@ -30,7 +30,7 @@ const A_MIN = {
 const ALBUMS = [
   {
     title: 'Late Bus Home',
-    artist: 'The Muszi House Band',
+    artist: 'The weXY House Band',
     colors: ['#f08a4b', '#2d1b4e', '#ffd9a8'],
     motif: 'sun',
     tracks: [

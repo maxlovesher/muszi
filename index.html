@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Muszi</title>
+    <title>weXY</title>
     <meta name="description" content="A vinyl music player for the web. Drop your records in the crate and put the needle down." />
-    <meta name="theme-color" content="#3a3836" />
+    <meta name="theme-color" content="#7d7a77" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -28,6 +28,9 @@
       <button class="glass-btn corner corner-tr" type="button" popovertarget="settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4Z" /><circle cx="12" cy="12" r="3.2" /></svg>
       </button>
+      <a class="pill-btn corner corner-tl get-app" href="https://github.com/maxlovesher/muszi/releases/latest/download/weXY-setup.exe" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14" /></svg>Get the Windows app
+      </a>
       <button class="glass-btn corner corner-bl" type="button" data-action="add" aria-label="Add music">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="13" r="7.5" /><circle cx="11" cy="13" r="1.6" /><path d="M19 2v6M16 5h6" /></svg>
       </button>
@@ -36,12 +39,9 @@
       </button>
 
       <div class="empty-card glass" id="emptyCard">
-        <p class="empty-title">Your crate is empty</p>
-        <p class="empty-copy">Drag in songs or a whole album folder. Cover art and titles come from the files' tags.</p>
-        <div class="empty-actions">
-          <button class="pill-btn is-primary" type="button" data-action="add">Add music</button>
-          <button class="pill-btn" type="button" data-action="demo">Press demo records</button>
-        </div>
+        <p>Drop songs or an album folder here</p>
+        <button class="pill-btn is-primary" type="button" data-action="add">Add music</button>
+        <button class="pill-btn" type="button" data-action="demo">Try demo records</button>
       </div>
     </main>
 
@@ -107,7 +107,10 @@
         <span></span>
       </header>
       <div class="d-body">
-        <div class="d-cover q-art" id="dArt"></div>
+        <div class="d-cover" id="dCover">
+          <div class="peek" aria-hidden="true"></div>
+          <div class="q-art" id="dArt"></div>
+        </div>
         <div class="d-main">
           <p class="d-kind" id="dKind"></p>
           <h2 class="d-title" id="dTitle"></h2>
@@ -136,7 +139,7 @@
           <span class="mini-rec" id="miniRec"><span class="mini-label"></span></span>
           <span class="pill-text">
             <b id="pillTitle">Nothing playing</b>
-            <span class="pill-sub"><span id="pillArtist">Muszi</span><span class="pill-time" id="pillTime">0:00 / 0:00</span></span>
+            <span class="pill-sub"><span id="pillArtist">weXY</span><span class="pill-time" id="pillTime">0:00 / 0:00</span></span>
           </span>
         </button>
         <button class="pill-play" type="button" id="playBtn" aria-label="Play">
@@ -172,7 +175,7 @@
             <details class="sp-advanced">
               <summary>Use my own Spotify app</summary>
               <label class="field">
-                <span>Client ID (leave empty to use Muszi's)</span>
+                <span>Client ID (leave empty to use weXY's)</span>
                 <input id="spClientId" type="text" autocomplete="off" spellcheck="false" placeholder="From your Spotify developer app" />
               </label>
               <p class="hint">
@@ -192,9 +195,11 @@
       <fieldset>
         <legend>Vinyl</legend>
         <div class="swatches" data-setting="vinyl">
-          <button type="button" data-value="cover"><span class="dot dot-cover"></span>Cover</button>
-          <button type="button" data-value="clear"><span class="dot dot-clear"></span>Clear</button>
-          <button type="button" data-value="color"><span class="dot dot-color"></span>Colour</button>
+          <button type="button" data-value="cover"><span class="dot dot-cover"></span>Auto</button>
+          <button type="button" data-value="swirl"><span class="dot dot-swirl"></span>Swirl</button>
+          <button type="button" data-value="splatter"><span class="dot dot-splatter"></span>Splatter</button>
+          <button type="button" data-value="clear"><span class="dot dot-clear"></span>Smoke</button>
+          <button type="button" data-value="color"><span class="dot dot-color"></span>Solid</button>
           <button type="button" data-value="black"><span class="dot dot-black"></span>Black</button>
         </div>
       </fieldset>
@@ -204,6 +209,7 @@
           <button type="button" data-value="auto">Mixed</button>
           <button type="button" data-value="h">Across</button>
           <button type="button" data-value="v">Along</button>
+          <button type="button" data-value="art">Cover</button>
         </div>
       </fieldset>
       <fieldset>
@@ -231,6 +237,7 @@
       <button type="button" data-action="folder">Add a folder…</button>
       <button type="button" data-action="demo">Press demo records</button>
       <button type="button" data-action="spotify">Spotify…</button>
+      <a class="get-app" href="https://github.com/maxlovesher/muszi/releases/latest/download/weXY-setup.exe" hidden>Download for Windows</a>
       <hr />
       <button type="button" data-action="clear" class="is-danger">Clear the crate</button>
     </div>

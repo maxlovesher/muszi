@@ -92,7 +92,59 @@ export async function analyzeCover(blob) {
     return best && rgbToHex(best.r / best.w, best.g / best.w, best.b / best.w);
   };
   const label = top(common) || '#8a8a8a';
-  return { label, vibrant: top(vivid) || label };
+  const vibrant = top(vivid) || label;
+  return { label, vibrant, second: contrasting(common, [label, vibrant]) || vibrant };
+}
+
+// The well-represented colour that differs most from the ones already picked.
+function contrasting(map, taken) {
+  let total = 0;
+  for (const e of map.values()) total += e.w;
+  const refs = taken.map(hexToRgb);
+  let best = null;
+  let bestScore = 0;
+  for (const e of map.values()) {
+    if (e.w < total * 0.03) continue;
+    const c = [e.r / e.w, e.g / e.w, e.b / e.w];
+    const dist = Math.min(...refs.map((t) => Math.hypot(c[0] - t[0], c[1] - t[1], c[2] - t[2])));
+    const score = dist * Math.sqrt(e.w / total);
+    if (score > bestScore) [best, bestScore] = [c, score];
+  }
+  return best && rgbToHex(...best);
+}
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// Turns a cover's raw colours into a coherent set for the record, its printed
+// label and the room around it. Near-black covers borrow their vibrant colour,
+// since dark translucent vinyl just looks muddy.
+export function tones(track) {
+  const label = track?.label || '#e9e7e3';
+  const vibrant = track?.vibrant || label;
+  const [lh, ls, ll] = hexToHsl(label);
+  const [vh, vs, vl] = hexToHsl(vibrant);
+  const [sh, ss, sl] = hexToHsl(track?.second || vibrant);
+  const borrow = ll < 0.2 && vs > 0.22;
+  const body = borrow ? hslToHex(vh, clamp(vs, 0.3, 0.8), clamp(vl, 0.36, 0.58)) : hslToHex(lh, clamp(ls, 0, 0.82), clamp(ll, 0.3, 0.86));
+  const [bh, bs] = hexToHsl(body);
+  let disc = label;
+  if (ll < 0.2) disc = borrow ? hslToHex(vh, clamp(vs * 0.7, 0.2, 0.6), 0.16) : '#19191a';
+  return {
+    light: luminance(label) > 0.42 && ls < 0.35,
+    body,
+    disc,
+    second: hslToHex(sh, clamp(ss, 0, 0.8), clamp(sl, 0.25, 0.75)),
+    pale: hslToHex(bh, clamp(bs * 0.55, 0, 0.5), 0.88),
+    room: under(borrow ? vh : lh, clamp(borrow ? vs * 0.55 : ls * 0.7, 0, 0.5), clamp(ll < 0.2 ? 0.36 : ll * 0.78, 0.36, 0.56), 0.2),
+    glow: under(vh, clamp(vs * 0.8, 0, 0.66), clamp(vl, 0.42, 0.6), 0.27),
+  };
+}
+
+// White text sits on these, so darken until it reads: yellows and greens are
+// far brighter to the eye than blues of the same lightness.
+function under(h, s, l, max) {
+  while (l > 0.2 && luminance(hslToHex(h, s, l)) > max) l -= 0.01;
+  return hslToHex(h, s, l);
 }
 
 // Picks the most prominent *colourful* colour on a cover, falling back to the

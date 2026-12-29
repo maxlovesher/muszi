@@ -1,6 +1,7 @@
 // A crate of record sleeves seen from the front: every sleeve stands on its
 // edge facing the centre of the view, so you see the covers fanned out on both
-// sides and the spines nearest you. Scroll, drag or use the arrow keys to dig.
+// sides and the spines nearest you. On tall screens the crate turns on its side
+// and runs top to bottom. Scroll, drag or use the arrow keys to dig.
 
 import { luminance } from './color.js';
 
@@ -36,8 +37,7 @@ export class Crate3D {
       if (i >= 0) start = i - 0.5;
     }
     this.offset = this.target = this.#clampT(start);
-    this.dirty = true;
-    this.#render();
+    this.#measure();
   }
 
   // Spine/face colour can arrive later (e.g. once remote cover art is analysed).
@@ -69,8 +69,17 @@ export class Crate3D {
 
   // The sleeve just right of centre is the one "in hand".
   openCurrent() {
-    const it = this.items[Math.round(snap(this.target) + 0.5)];
-    if (it) this.onOpen?.(it);
+    const i = Math.round(snap(this.target) + 0.5);
+    if (this.items[i]) this.#open(i);
+  }
+
+  // Hands over where the sleeve is, so the album page can lift it out of here.
+  #open(i) {
+    const el = this.els[i];
+    const r = el.querySelector('.c3-face').getBoundingClientRect();
+    const from = { x: r.left + r.width / 2, y: r.top + r.height / 2, size: this.size, vertical: this.vertical, angle: el.classList.contains('is-left') ? 78 : -78 };
+    this.onOpen?.(this.items[i], from);
+    el.classList.add('is-taken');
   }
 
   #clampT(v) {
@@ -80,10 +89,15 @@ export class Crate3D {
   #measure() {
     const w = this.root.clientWidth || innerWidth;
     const h = this.root.clientHeight || innerHeight;
-    this.size = Math.min(h * 0.72, w * 1.05, 760);
-    this.spacing = this.size * 0.16;
+    this.vertical = h > w * 1.15;
+    this.size = this.vertical ? Math.min(w * 0.68, 520) : Math.min(h * 0.76, w * 0.8, 820);
+    this.half = (this.vertical ? h : w) / 2;
+    // A handful of records would look lost packed tight, so let them fan open.
+    this.fan = clamp((9 - this.items.length) / 7, 0, 1);
+    this.spacing = this.size * ((this.vertical ? 0.2 : 0.125) + 0.4 * this.fan);
+    this.root.classList.toggle('is-vertical', this.vertical);
     this.root.style.setProperty('--S', `${this.size.toFixed(1)}px`);
-    this.stage.style.perspective = `${(this.size * 5).toFixed(0)}px`;
+    this.stage.style.perspective = `${(this.size * 2.5).toFixed(0)}px`;
     this.dirty = true;
     this.#render();
   }
@@ -153,16 +167,18 @@ export class Crate3D {
 
     this.root.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !this.items.length) return;
-      drag = { x: e.clientX, off: this.target, t: performance.now(), v: 0, lastX: e.clientX, lastT: performance.now(), moved: false };
+      const x = this.vertical ? e.clientY : e.clientX;
+      drag = { x, off: this.target, t: performance.now(), v: 0, lastX: x, lastT: performance.now(), moved: false };
     });
     window.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      const dx = e.clientX - drag.x;
+      const x = this.vertical ? e.clientY : e.clientX;
+      const dx = x - drag.x;
       if (Math.abs(dx) > 6) drag.moved = true;
       if (!drag.moved) return;
       const now = performance.now();
-      drag.v = (e.clientX - drag.lastX) / Math.max(1, now - drag.lastT);
-      drag.lastX = e.clientX;
+      drag.v = (x - drag.lastX) / Math.max(1, now - drag.lastT);
+      drag.lastX = x;
       drag.lastT = now;
       this.target = this.offset = clamp(drag.off - dx / this.spacing, -1, this.items.length);
       this.dirty = true;
@@ -183,7 +199,7 @@ export class Crate3D {
       const el = e.target.closest('.c3');
       if (!el) return;
       const i = this.els.indexOf(el);
-      if (i >= 0) this.onOpen?.(this.items[i]);
+      if (i >= 0) this.#open(i);
     });
   }
 
@@ -203,21 +219,25 @@ export class Crate3D {
   #render() {
     if (!this.dirty) return;
     this.dirty = false;
-    const { spacing } = this;
+    const { spacing, vertical } = this;
+    // Near edges come towards you and appear this much further out.
+    const near = 2.5 / 2;
+    // All sleeves stand parallel; perspective alone fans them open. With only a
+    // few, turn them towards you a little as well.
+    const a = 90 - 30 * this.fan;
     this.els.forEach((el, i) => {
       const d = i - this.offset;
-      const ad = Math.abs(d);
-      if (ad > 12) {
-        el.style.visibility = 'hidden';
-        return;
-      }
-      el.style.visibility = '';
-      // Edge-on at the centre, opening up quickly, then fanning out slowly.
-      const a = 90 - 9 * Math.min(ad, 1) - 1.1 * Math.max(ad - 1, 0);
+      const at = Math.abs(d) * spacing * near;
+      const gone = at > this.half + this.size * 0.6;
+      el.style.display = gone ? 'none' : '';
+      if (gone) return;
       const left = d < 0;
       el.classList.toggle('is-left', left);
-      el.style.transform = `translate3d(${(d * spacing).toFixed(1)}px, 0, 0) rotateY(${left ? a : -a}deg)`;
-      el.style.zIndex = String(100 - Math.round(ad * 2));
+      el.classList.toggle('is-far', at > this.half * 0.86);
+      const pos = (d * spacing).toFixed(1);
+      el.style.transform = vertical
+        ? `translate3d(0, ${pos}px, 0) rotateX(${left ? -a : a}deg)`
+        : `translate3d(${pos}px, 0, 0) rotateY(${left ? a : -a}deg)`;
     });
   }
 }

@@ -6,7 +6,7 @@ const API = 'https://api.spotify.com/v1';
 const ACCOUNTS = 'https://accounts.spotify.com';
 const KEY = 'muszi:spotify';
 
-// Muszi's own Spotify app. A Client ID is public (PKCE needs no secret), so
+// weXY's own Spotify app. A Client ID is public (PKCE needs no secret), so
 // shipping it lets people connect in one click. Spotify only lets accounts
 // listed under the app's User Management log in while it's in development mode.
 const DEFAULT_CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID || 'a942d890a7c4444eaae06959ed7e44bb';
@@ -315,7 +315,7 @@ export class Spotify extends EventTarget {
     }
     this.deviceReady = new Promise((res) => (this.resolveDevice = res));
     const player = new window.Spotify.Player({
-      name: 'Muszi',
+      name: 'weXY',
       getOAuthToken: (cb) => this.accessToken().then(cb, () => {}),
       volume: this.volume ?? 0.9,
     });
@@ -436,7 +436,7 @@ export class Spotify extends EventTarget {
       shuffle: s.shuffle,
       repeat: ['off', 'context', 'track'][s.repeat_mode] || 'off',
       context: s.context?.uri || null,
-      device: 'Muszi',
+      device: 'weXY',
       local: true,
     });
   }

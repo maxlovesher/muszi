@@ -1,6 +1,6 @@
 {
-  "name": "muszi",
-  "version": "0.1.0",
+  "name": "wexy",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "A tactile turntable music player for the web.",
@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "vite": "^8.3.1"
   }
 }

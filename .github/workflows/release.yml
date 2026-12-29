@@ -1,0 +1,29 @@
+name: Release Windows app
+
+# Push a tag like v0.2.0 to build the installer and publish it. The website
+# links to releases/latest/download/weXY-setup.exe, so keep that file name.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tauri build
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Copy-Item (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName weXY-setup.exe
+          gh release create $env:GITHUB_REF_NAME weXY-setup.exe --title "weXY $env:GITHUB_REF_NAME" --notes "weXY for Windows. Download **weXY-setup.exe** and run it. Windows may say the publisher is unknown, because the app isn't signed: choose *More info*, then *Run anyway*."
