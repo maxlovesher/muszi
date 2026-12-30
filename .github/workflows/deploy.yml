@@ -24,7 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Served from the root of the custom domain (muszi.maxlovesher.com)
+      # Served from the root of the custom domain (wexy.maxlovesher.com)
       - run: npx vite build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

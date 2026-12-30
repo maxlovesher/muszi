@@ -5,7 +5,7 @@ A vinyl music player for the web and Windows, inspired by MD Vinyl
 crate of sleeves; put a record on and drop the needle anywhere to play from
 that point.
 
-**Live:** https://muszi.maxlovesher.com/  
+**Live:** https://wexy.maxlovesher.com/  
 **[Download for Windows](https://github.com/maxlovesher/muszi/releases/latest/download/weXY-setup.exe)**
 
 - Plays your own files (MP3, FLAC, WAV, M4A, OGG). They're stored in your
@@ -30,7 +30,7 @@ Open the `http://127.0.0.1:…` address Vite prints (not `localhost`; see below)
    with the **Web API** and **Web Playback SDK** enabled.
 2. Add a redirect URI for every address you'll use weXY from, exactly as shown
    in weXY's settings (gear icon), for example:
-   - `https://muszi.maxlovesher.com/`
+   - `https://wexy.maxlovesher.com/`
    - `http://127.0.0.1:5173/`
 3. Paste the app's Client ID into weXY's settings and press **Connect Spotify**.
 
